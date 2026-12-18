@@ -31,6 +31,10 @@ PRED_KEYS = [
     "hum_pred_lineardml",   # pembanding kausal: DML tahap akhir linear
     "hum_pred_drlearner",   # pembanding kausal: doubly robust
     "hum_pred_tlearner",    # pembanding kausal: meta-learner dua model
+    "hum_pred_snaive",  # baseline seasonal naive (nilai 24 jam sebelumnya)
+    "hum_pred_arima",   # baseline ARIMA/SARIMA (dipilih AIC)
+    "hum_pred_ets",     # baseline exponential smoothing (dipilih AIC)
+    "hum_pred_lstm",    # baseline LSTM (rata-rata 3 seed)
     "hum_pred",         # key lama horizon 15 menit (data historis)
 ]
 

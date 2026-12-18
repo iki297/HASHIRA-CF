@@ -3,5 +3,7 @@ scikit-learn==1.5.2
 numpy
 pandas
 scipy
+statsmodels
+torch
 matplotlib
 requests

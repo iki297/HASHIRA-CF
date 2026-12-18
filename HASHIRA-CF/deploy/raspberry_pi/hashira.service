@@ -1,0 +1,16 @@
+[Unit]
+Description=HASHIRA-CF live humidity forecasting (Fase 2)
+After=network-online.target thingsboard.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/hashira
+ExecStart=/home/pi/hashira/venv/bin/python /home/pi/hashira/CRF_MQTT_Humidity_Forecasting.py --profile 1h
+Restart=on-failure
+RestartSec=30
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

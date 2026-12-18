@@ -1,0 +1,35 @@
+# Changelog
+
+## Revision 1 (December 2026)
+
+Accompanies the revised manuscript ATECH-D-26-04463 (R1).
+
+### Added
+- December 2026 live test on the hydroponic testbed (sown 3 Dec, nutrient
+  solution added 4 Dec 2026): raw telemetry with the live forecasts of all 14
+  estimators, the training data (454 hours), and the 88 evaluated hours
+  (`data/december/`).
+- Scripts reproducing Table 6 and the testbed regime results
+  (`analysis/december/`) with reference outputs (`results/december/`).
+- Deployed service of the December test: calendar-free features, seasonal
+  persistence, seasonal ARIMA, ETS and LSTM baselines, Raspberry Pi 4 settings
+  (`hashira_cf/CRF_MQTT_Humidity_Forecasting.py`), with systemd unit and notes
+  (`deploy/raspberry_pi/`).
+- ESP32 firmware v2: 1-min publishing and packet validation
+  (`firmware/esp32_hydro_telemetry_v2.ino`).
+
+### Changed
+- The September 2026 service is kept as
+  `hashira_cf/september_commissioning/` (commissioning run, Supplementary
+  Section S13).
+- Telemetry export also downloads the new baseline forecasts.
+- README updated to the revised article (AGC, JMA, December testbed).
+
+### Security
+- ThingsBoard host, credentials, device token and ID, and Wi-Fi settings are
+  replaced by placeholders in all code.
+
+## Original submission (September 2026)
+
+- Deployment code, ESP32 firmware, September telemetry and live logs,
+  ERA5-based archive, and analysis scripts.

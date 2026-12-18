@@ -21,10 +21,21 @@
 #      HTTP POSTs have no persistent session, so there's nothing to collide.
 #
 # Run:
-#   pip install pandas numpy scikit-learn econml requests
+#   pip install pandas numpy scikit-learn econml requests statsmodels torch
 #   python CRF_MQTT_Humidity_Forecasting.py
+#
+# Versi 2 (Desember 2026): menambahkan empat baseline pembanding live yang
+# diminta reviewer dan belum ada di versi sebelumnya — seasonal naive (24 jam),
+# ARIMA/SARIMA, ETS, dan LSTM. Semua bagian lain (CRF/HASHIRA-CF dan delapan
+# baseline lama) TIDAK diubah. Bila statsmodels atau torch tidak terpasang,
+# baseline yang membutuhkannya dilewati dan layanan tetap berjalan.
 
 import os
+# Raspberry Pi 4: batasi jumlah core untuk joblib/loky dan BLAS agar
+# ThingsBoard yang berjalan di Pi yang sama tetap kebagian CPU.
+os.environ.setdefault("LOKY_MAX_CPU_COUNT", "2")
+os.environ.setdefault("OMP_NUM_THREADS", "2")
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "2")
 import csv
 import time
 import logging
@@ -54,6 +65,23 @@ try:
     from econml.metalearners import TLearner
 except Exception as e:
     HAS_ECONML, ECONML_ERR = False, str(e)
+
+# Baseline deret waktu (ditambahkan di versi 2). Keduanya opsional.
+HAS_STATSMODELS = True
+try:
+    import warnings
+    from statsmodels.tsa.statespace.sarimax import SARIMAX
+    from statsmodels.tsa.statespace.exponential_smoothing import ExponentialSmoothing
+except Exception:
+    HAS_STATSMODELS = False
+
+HAS_TORCH = True
+try:
+    import torch
+    import torch.nn as nn
+    torch.set_num_threads(2)
+except Exception:
+    HAS_TORCH = False
 
 
 # ============================================================
@@ -148,7 +176,49 @@ BASELINE_KEYS = {
     "lineardml": "hum_pred_lineardml",
     "drlearner": "hum_pred_drlearner",
     "tlearner": "hum_pred_tlearner",
+    # --- pembanding DERET WAKTU (ditambahkan di versi 2) ---
+    "seasonal_naive": "hum_pred_snaive",
+    "arima": "hum_pred_arima",
+    "ets": "hum_pred_ets",
+    "lstm": "hum_pred_lstm",
 }
+
+# ------------------------------------------------------------
+# Baseline deret waktu (versi 2) — permintaan reviewer
+# ------------------------------------------------------------
+# Empat baseline ini memakai riwayat humidity (dan untuk LSTM, sensor lain)
+# secara langsung, bukan matriks fitur CRF. Pengaturannya sama dengan
+# analisis di paper agar hasil live dapat dibandingkan:
+#
+#   seasonal_naive — nilai humidity tepat satu hari sebelum waktu target.
+#
+#   arima — dipilih dengan AIC dari ARIMA(2,0,1), ARIMA(1,1,1),
+#           SARIMA(1,0,1)(1,0,1)_24 dan SARIMA(1,1,1)(1,0,1)_24, dilatih SEKALI
+#           pada grid per jam data latih. Saat live, parameter tetap dan model
+#           hanya MEMFILTER riwayat yang teramati (tanpa estimasi ulang).
+#
+#   ets    — exponential smoothing state-space, dipilih dengan AIC dari
+#           (A,N,N), (A,Ad,N), (A,N,A_24), (A,Ad,A_24). Cara live sama dengan arima.
+#
+#   lstm   — 1 lapis LSTM 32 unit, jendela 12 langkah dari Humidity,
+#           Temperature, UV, PM2_5, PM10, BarPressure dan sin/cos jam; target
+#           perubahan humidity; loss L1, Adam 1e-3, batch 64, maks 150 epoch,
+#           early stopping (patience 10) pada 20% ekor data latih; rata-rata
+#           3 seed. Celah data diisi nilai terakhir maksimal 24 langkah.
+#
+# Komponen musiman hanya dipakai bila satu hari <= 48 langkah (profil 1h),
+# karena musiman 96 langkah (profil 15min) terlalu berat untuk Raspberry Pi.
+TS_BASELINES_ENABLED = True
+HISTORY_DAYS = 21            # riwayat live yang disimpan untuk baseline deret waktu
+TS_MAXITER = 200
+LSTM_FEATURES = ["Humidity", "Temperature", "UV", "PM2_5", "PM10", "BarPressure"]
+LSTM_WINDOW = 12
+LSTM_FFILL_LIMIT = 24
+LSTM_HIDDEN = 32
+LSTM_SEEDS = (0, 1, 2)
+LSTM_MAX_EPOCHS = 150
+LSTM_PATIENCE = 10
+LSTM_VAL_FRAC = 0.20
 
 # Tiga pembanding kausal ditambahkan agar klaim "causal forest berharga"
 # dapat diuji terhadap metode kausal LAIN, bukan hanya terhadap model
@@ -192,10 +262,36 @@ DATE_COL = "timestamp"
 
 # Historical CSV used to train the model at startup. No file upload / manual
 # selection — this path is called directly.
+# FASE 2 (mulai 9 Des 2026): data latih = Juli–2 Sep + 4–9 Des 2026.
+# Untuk mengulang Fase 1, ganti kembali ke "20260902_telemetry_training.csv"
+# dan set CALENDAR_FREE = False.
 CSV_PATH = os.path.join(
     os.path.dirname(os.path.abspath(__file__)),
-    "20260902_telemetry_training.csv",
+    "20261209_telemetry_training.csv",
 )
+
+# Tanpa fitur kalender (month, dayofyear, doy_sin, doy_cos), sesuai
+# perbandingan utama di paper (permintaan Reviewer 2, R2.3): indeks bulan dan
+# hari-dalam-tahun mengekstrapolasi bila prediksi dibuat di luar rentang
+# bulan data latih. Fitur jam dan hari-dalam-minggu tetap dipakai.
+CALENDAR_FREE = True
+
+# Raspberry Pi 4 (4 core): pakai 2 core untuk pelatihan, sisanya untuk
+# ThingsBoard. Hasil model tidak berubah (random_state tetap).
+N_JOBS = 2
+
+# Riwayat sensor terbaru untuk mengisi buffer saat start, supaya Fase 2
+# berlanjut tanpa jeda pemanasan (lag fitur, seasonal persistence, LSTM).
+# File ini TIDAK dipakai untuk melatih model.
+HISTORY_SEED_CSV = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)),
+    "history_seed.csv",
+)
+CALENDAR_COLS = ("month", "dayofyear", "doy_sin", "doy_cos")
+
+# Label fase; dipakai sebagai akhiran nama file log CSV agar Fase 1 dan
+# Fase 2 tidak bercampur.
+PHASE_TAG = "fase2"
 
 # Fixed prediction horizon: 15 minutes ahead. Matched to the ESP32's actual
 # reporting interval (also 15 minutes) — freq="15min", horizon_steps=1 means
@@ -388,7 +484,7 @@ PRED_KEY = _P["pred_key"]
 # to ThingsBoard (which is truncated to a whole number).
 PRED_LOG_CSV_PATH = os.path.join(
     os.path.dirname(os.path.abspath(__file__)),
-    _P["log_name"],
+    _P["log_name"].replace(".csv", f"_{PHASE_TAG}.csv") if PHASE_TAG else _P["log_name"],
 )
 
 
@@ -783,6 +879,8 @@ def train_iot_crf(
             conf_cols.append(c)
 
     conf_cols = list(dict.fromkeys([c for c in conf_cols if c in df.columns]))
+    if CALENDAR_FREE:
+        conf_cols = [c for c in conf_cols if c not in CALENDAR_COLS]
 
     X_df = (
         df[conf_cols]
@@ -930,21 +1028,21 @@ def train_iot_crf(
             n_estimators=base_rf_estimators,
             min_samples_leaf=min_leaf,
             random_state=SEED,
-            n_jobs=-1,
+            n_jobs=N_JOBS,
             max_depth=max_depth,
         ),
         model_t=RandomForestClassifier(
             n_estimators=base_rf_estimators,
             min_samples_leaf=min_leaf,
             random_state=SEED + 1,
-            n_jobs=-1,
+            n_jobs=N_JOBS,
             max_depth=max_depth,
         ),
         n_estimators=n_estimators_cf,
         min_samples_leaf=min_leaf,
         cv=tscv,
         random_state=SEED,
-        n_jobs=-1,
+        n_jobs=N_JOBS,
         honest=True,
         discrete_treatment=True,
     )
@@ -1049,7 +1147,7 @@ def train_iot_crf(
             n_estimators=diag_estimators,
             min_samples_leaf=diag_min_leaf,
             random_state=SEED,
-            n_jobs=-1,
+            n_jobs=N_JOBS,
         )
         mt.fit(X_tr_full[tr], T_tr_full[tr])
         oof_T[va] = mt.predict(X_tr_full[va])
@@ -1109,7 +1207,7 @@ def train_iot_crf(
                 ("ridge", RidgeCV(alphas=np.logspace(-3, 3, 13))),
                 ("rf", RandomForestRegressor(
                     n_estimators=500, min_samples_leaf=3,
-                    random_state=SEED, n_jobs=-1)),
+                    random_state=SEED, n_jobs=N_JOBS)),
                 ("gb", HistGradientBoostingRegressor(
                     max_iter=500, learning_rate=0.05, random_state=SEED)),
             ]:
@@ -1126,23 +1224,23 @@ def train_iot_crf(
             ("lineardml", lambda: LinearDML(
                 model_y=RandomForestRegressor(
                     n_estimators=base_rf_estimators, min_samples_leaf=min_leaf,
-                    random_state=SEED, n_jobs=-1, max_depth=max_depth),
+                    random_state=SEED, n_jobs=N_JOBS, max_depth=max_depth),
                 model_t=RandomForestClassifier(
                     n_estimators=base_rf_estimators, min_samples_leaf=min_leaf,
-                    random_state=SEED + 1, n_jobs=-1, max_depth=max_depth),
+                    random_state=SEED + 1, n_jobs=N_JOBS, max_depth=max_depth),
                 discrete_treatment=True, cv=tscv, random_state=SEED)),
             ("drlearner", lambda: DRLearner(
                 model_propensity=RandomForestClassifier(
                     n_estimators=base_rf_estimators, min_samples_leaf=min_leaf,
-                    random_state=SEED + 2, n_jobs=-1, max_depth=max_depth),
+                    random_state=SEED + 2, n_jobs=N_JOBS, max_depth=max_depth),
                 model_regression=RandomForestRegressor(
                     n_estimators=base_rf_estimators, min_samples_leaf=min_leaf,
-                    random_state=SEED + 3, n_jobs=-1, max_depth=max_depth),
+                    random_state=SEED + 3, n_jobs=N_JOBS, max_depth=max_depth),
                 cv=tscv, random_state=SEED)),
             ("tlearner", lambda: TLearner(
                 models=RandomForestRegressor(
                     n_estimators=base_rf_estimators, min_samples_leaf=min_leaf,
-                    random_state=SEED + 4, n_jobs=-1, max_depth=max_depth))),
+                    random_state=SEED + 4, n_jobs=N_JOBS, max_depth=max_depth))),
         ]
         for nm, ctor in causal_specs:
             try:
@@ -1177,7 +1275,248 @@ def train_iot_crf(
         "rolls_used": rolls,
     }
 
+    # Baseline deret waktu (versi 2): dilatih pada seluruh data historis.
+    try:
+        crf_bundle["ts_models"] = train_ts_baselines(
+            df_raw, date_col, freq, horizon_steps)
+    except Exception as e:
+        log.warning("Gagal melatih baseline deret waktu: %s", str(e)[:120])
+        crf_bundle["ts_models"] = {}
+
     return out, mets, meta, df, crf_bundle
+
+
+# ============================================================
+# Baseline deret waktu (versi 2): seasonal naive, ARIMA, ETS, LSTM
+# ============================================================
+def _steps_per_day(freq: str) -> int:
+    return int(round(pd.Timedelta(days=1) / pd.Timedelta(freq)))
+
+
+def _regular_grid(df_raw: pd.DataFrame, date_col: str, freq: str):
+    """Grid waktu teratur (pembersihan + resample yang SAMA dengan CRF)."""
+    df_clean = clean_iot_data(df_raw, date_col)
+    if df_clean.empty:
+        return None
+    rs = resample_iot_data(df_clean, date_col, freq).set_index(date_col)
+    return rs if TARGET_COL in rs.columns else None
+
+
+def _arima_candidates(spd: int) -> dict:
+    c = {
+        "ARIMA(2,0,1)": lambda y: SARIMAX(y, order=(2, 0, 1), trend="c"),
+        "ARIMA(1,1,1)": lambda y: SARIMAX(y, order=(1, 1, 1)),
+    }
+    if spd <= 48:
+        c[f"SARIMA(1,0,1)(1,0,1){spd}"] = lambda y: SARIMAX(
+            y, order=(1, 0, 1), seasonal_order=(1, 0, 1, spd), trend="c")
+        c[f"SARIMA(1,1,1)(1,0,1){spd}"] = lambda y: SARIMAX(
+            y, order=(1, 1, 1), seasonal_order=(1, 0, 1, spd))
+    return c
+
+
+def _ets_candidates(spd: int) -> dict:
+    c = {
+        "ETS(A,N,N)": lambda y: ExponentialSmoothing(y, trend=False),
+        "ETS(A,Ad,N)": lambda y: ExponentialSmoothing(y, trend=True, damped_trend=True),
+    }
+    if spd <= 48:
+        c[f"ETS(A,N,A{spd})"] = lambda y: ExponentialSmoothing(y, trend=False, seasonal=spd)
+        c[f"ETS(A,Ad,A{spd})"] = lambda y: ExponentialSmoothing(
+            y, trend=True, damped_trend=True, seasonal=spd)
+    return c
+
+
+def _fit_best_by_aic(cands: dict, y: np.ndarray, label: str):
+    best = None
+    for nm, ctor in cands.items():
+        t0 = time.time()
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                res = ctor(y).fit(disp=False, maxiter=TS_MAXITER)
+            aic = float(res.aic)
+            log.info("  %s %s: AIC=%.1f (%.0f dtk)", label, nm, aic, time.time() - t0)
+            if np.isfinite(aic) and (best is None or aic < best[0]):
+                best = (aic, nm, res)
+        except Exception as e:
+            log.warning("  %s %s gagal: %s", label, nm, str(e)[:80])
+    return None if best is None else (best[1], best[2])
+
+
+if HAS_TORCH:
+    class _LSTMNet(nn.Module):
+        def __init__(self, n_in: int, hidden: int = LSTM_HIDDEN):
+            super().__init__()
+            self.rnn = nn.LSTM(n_in, hidden, batch_first=True)
+            self.out = nn.Linear(hidden, 1)
+
+        def forward(self, x):
+            y, _ = self.rnn(x)
+            return self.out(y[:, -1]).squeeze(-1)
+
+
+def _lstm_matrix(rs: pd.DataFrame, feats: list) -> np.ndarray:
+    """Matriks input LSTM: sensor + sin/cos jam, celah diisi nilai terakhir."""
+    D = rs[feats].astype(float).copy()
+    hr = rs.index.hour + rs.index.minute / 60.0
+    D["hour_sin"] = np.sin(2 * np.pi * hr / 24.0)
+    D["hour_cos"] = np.cos(2 * np.pi * hr / 24.0)
+    return D.ffill(limit=LSTM_FFILL_LIMIT).to_numpy(float)
+
+
+def _train_lstm(rs: pd.DataFrame, horizon_steps: int):
+    feats = [c for c in LSTM_FEATURES if c in rs.columns]   # Humidity selalu kolom 0
+    A = _lstm_matrix(rs, feats)
+    H = rs[TARGET_COL].to_numpy(float)
+    W, h = LSTM_WINDOW, int(horizon_steps)
+    Xs, ys = [], []
+    for i in range(W, len(A) - h + 1):
+        w = A[i - W:i]
+        tgt = H[i + h - 1]
+        if np.isnan(w).any() or np.isnan(tgt):
+            continue
+        Xs.append(w)
+        ys.append(tgt - w[-1, 0])          # target: perubahan humidity
+    n = len(Xs)
+    if n < 30:
+        log.warning("  LSTM dilewati: hanya %d jendela latih.", n)
+        return None
+    Xs, ys = np.array(Xs), np.array(ys)
+    nv = max(1, int(LSTM_VAL_FRAC * n))
+    mu = Xs[:n - nv].reshape(-1, Xs.shape[2]).mean(0)
+    sd = Xs[:n - nv].reshape(-1, Xs.shape[2]).std(0) + 1e-6
+    ysd = ys[:n - nv].std() + 1e-6
+    Xtr = torch.tensor((Xs[:n - nv] - mu) / sd, dtype=torch.float32)
+    ytr = torch.tensor(ys[:n - nv] / ysd, dtype=torch.float32)
+    Xva = torch.tensor((Xs[n - nv:] - mu) / sd, dtype=torch.float32)
+    yva = torch.tensor(ys[n - nv:] / ysd, dtype=torch.float32)
+
+    states = []
+    for seed in LSTM_SEEDS:
+        torch.manual_seed(seed)
+        np.random.seed(seed)
+        m = _LSTMNet(Xs.shape[2])
+        opt = torch.optim.Adam(m.parameters(), 1e-3)
+        lossf = nn.L1Loss()
+        best, bad = (1e9, None), 0
+        for _ in range(LSTM_MAX_EPOCHS):
+            m.train()
+            perm = torch.randperm(len(Xtr))
+            for b in range(0, len(Xtr), 64):
+                j = perm[b:b + 64]
+                opt.zero_grad()
+                lossf(m(Xtr[j]), ytr[j]).backward()
+                opt.step()
+            m.eval()
+            with torch.no_grad():
+                v = lossf(m(Xva), yva).item()
+            if v < best[0] - 1e-5:
+                best, bad = (v, {k: x.clone() for k, x in m.state_dict().items()}), 0
+            else:
+                bad += 1
+                if bad >= LSTM_PATIENCE:
+                    break
+        m.load_state_dict(best[1])
+        m.eval()
+        states.append(m)
+    log.info("  LSTM: %d jendela latih, %d seed.", n, len(states))
+    return {"nets": states, "feats": feats, "mu": mu, "sd": sd, "ysd": ysd}
+
+
+def train_ts_baselines(df_raw: pd.DataFrame, date_col: str, freq: str,
+                       horizon_steps: int) -> dict:
+    """Latih ARIMA, ETS dan LSTM SEKALI pada seluruh data historis."""
+    spd = _steps_per_day(freq)
+    out = {"steps_per_day": spd, "horizon_steps": int(horizon_steps)}
+    if not (PUBLISH_BASELINES and TS_BASELINES_ENABLED):
+        return out
+    rs = _regular_grid(df_raw, date_col, freq)
+    if rs is None:
+        return out
+    H = rs[TARGET_COL].astype(float)
+    H = H.loc[H.first_valid_index():H.last_valid_index()]
+    log.info("Melatih baseline deret waktu pada %d langkah (%s)...", len(H), freq)
+
+    if HAS_STATSMODELS:
+        for key, cands in [("arima", _arima_candidates(spd)),
+                           ("ets", _ets_candidates(spd))]:
+            best = _fit_best_by_aic(cands, H.to_numpy(), key.upper())
+            if best:
+                out[key] = best
+                log.info("  -> %s terpilih: %s", key.upper(), best[0])
+    else:
+        log.warning("statsmodels tidak terpasang: ARIMA dan ETS dilewati.")
+
+    if HAS_TORCH:
+        try:
+            lstm = _train_lstm(rs.loc[H.index], horizon_steps)
+            if lstm:
+                out["lstm"] = lstm
+        except Exception as e:
+            log.warning("Gagal melatih LSTM: %s", str(e)[:120])
+    else:
+        log.warning("torch tidak terpasang: LSTM dilewati.")
+    return out
+
+
+def predict_ts_baselines(ts_models: dict, history_records: list,
+                         feature_time: pd.Timestamp, freq: str) -> dict:
+    """Prediksi keempat baseline deret waktu untuk target feature_time + horizon.
+
+    ARIMA/ETS memakai parameter hasil pelatihan (TIDAK diestimasi ulang) dan
+    hanya memfilter riwayat live yang teramati hingga feature_time.
+    """
+    preds = {}
+    if not ts_models or not history_records:
+        return preds
+    rs = _regular_grid(pd.DataFrame(history_records), DATE_COL, freq)
+    if rs is None:
+        return preds
+    rs = rs.loc[:feature_time]
+    if rs.empty or rs.index[-1] != feature_time:
+        return preds
+    h = ts_models.get("horizon_steps", 1)
+    step = pd.Timedelta(freq)
+    target_time = feature_time + h * step
+
+    # Seasonal naive: nilai tepat satu hari sebelum waktu target.
+    v = rs[TARGET_COL].get(target_time - pd.Timedelta(days=1), np.nan)
+    if pd.notna(v):
+        preds["seasonal_naive"] = float(np.clip(v, 0, 100))
+
+    y = rs[TARGET_COL].astype(float)
+    fv = y.first_valid_index()
+    if fv is not None:
+        y = y.loc[fv:]
+        for key in ("arima", "ets"):
+            if key not in ts_models or y.notna().sum() < 3:
+                continue
+            try:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore")
+                    r2 = ts_models[key][1].apply(y.to_numpy())
+                    f = float(np.asarray(r2.forecast(h))[-1])
+                if np.isfinite(f):
+                    preds[key] = float(np.clip(f, 0, 100))
+            except Exception as e:
+                log.debug("%s gagal: %s", key, e)
+
+    lstm = ts_models.get("lstm")
+    if lstm:
+        try:
+            A = _lstm_matrix(rs, lstm["feats"])
+            if len(A) >= LSTM_WINDOW:
+                w = A[-LSTM_WINDOW:]
+                if not np.isnan(w).any():
+                    x = torch.tensor(((w - lstm["mu"]) / lstm["sd"])[None],
+                                     dtype=torch.float32)
+                    with torch.no_grad():
+                        d = np.mean([float(m(x)[0]) for m in lstm["nets"]]) * lstm["ysd"]
+                    preds["lstm"] = float(np.clip(w[-1, 0] + d, 0, 100))
+        except Exception as e:
+            log.debug("LSTM gagal: %s", e)
+    return preds
 
 
 # ============================================================
@@ -1354,6 +1693,10 @@ def predict_live_humidity(crf_bundle: dict, x_row: np.ndarray, current_hum: floa
 # so there's no session to fight the ESP32's MQTT connection for)
 # ============================================================
 buffer = TelemetryBuffer(BUFFER_MINUTES)
+# Riwayat panjang untuk baseline deret waktu (seasonal naive butuh >= 1 hari,
+# ARIMA/ETS memfilter seluruh riwayat). Terpisah dari buffer fitur CRF agar
+# perilaku CRF tidak berubah sama sekali.
+history = TelemetryBuffer(HISTORY_DAYS * 24 * 60)
 crf_bundle = None  # populated in main() before the polling loop starts
 
 
@@ -1367,6 +1710,7 @@ _PRED_LOG_FIELDS = [
     "hum_pred", "hum_pred_crf_only",
     "pred_naive", "pred_drift", "pred_linear", "pred_ridge", "pred_rf", "pred_gb",
     "pred_lineardml", "pred_drlearner", "pred_tlearner",
+    "pred_seasonal_naive", "pred_arima", "pred_ets", "pred_lstm",
     "current_hum", "current_temp",
     "tau", "delta_raw", "delta_pred", "calibration_factor",
     "treatment_bin", "threshold_temp", "published",
@@ -1396,6 +1740,10 @@ def log_prediction_to_csv(reading_time, feature_time, values: dict, target_time,
         "pred_linear": (result.get("baseline_preds") or {}).get("linear"),
         "pred_rf": (result.get("baseline_preds") or {}).get("rf"),
         "pred_gb": (result.get("baseline_preds") or {}).get("gb"),
+        "pred_seasonal_naive": (result.get("baseline_preds") or {}).get("seasonal_naive"),
+        "pred_arima": (result.get("baseline_preds") or {}).get("arima"),
+        "pred_ets": (result.get("baseline_preds") or {}).get("ets"),
+        "pred_lstm": (result.get("baseline_preds") or {}).get("lstm"),
         "current_hum": result["current_hum"],
         "current_temp": result["current_temp"],
         "tau": result["tau"],
@@ -1463,6 +1811,7 @@ def publish_prediction_http(hum_pred: float, target_time: pd.Timestamp,
 
 def process_new_reading(values: dict, reading_time: pd.Timestamp):
     buffer.add(values, ts=reading_time)
+    history.add(values, ts=reading_time)
     log.info("New reading @ %s: %s", reading_time, values)
 
     try:
@@ -1488,6 +1837,16 @@ def process_new_reading(values: dict, reading_time: pd.Timestamp):
     except Exception as e:
         log.exception("Prediction failed: %s", e)
         return
+
+    # Baseline deret waktu (versi 2) — digabung ke baseline_preds yang sama
+    # sehingga ikut dikirim ke ThingsBoard dan dicatat di CSV.
+    try:
+        ts_preds = predict_ts_baselines(
+            crf_bundle.get("ts_models"), history.snapshot(), feature_time,
+            crf_bundle["freq"])
+        result.setdefault("baseline_preds", {}).update(ts_preds)
+    except Exception as e:
+        log.warning("Baseline deret waktu gagal: %s", str(e)[:120])
 
     # The model's target is defined relative to the RESAMPLED BIN the features
     # came from, not the raw reading time. Features at bin i predict humidity
@@ -1528,6 +1887,11 @@ def process_new_reading(values: dict, reading_time: pd.Timestamp):
             f"{bp['lineardml']:.2f}" if "lineardml" in bp else "-",
             f"{bp['drlearner']:.2f}" if "drlearner" in bp else "-",
             f"{bp['tlearner']:.2f}" if "tlearner" in bp else "-",
+        )
+        log.info(
+            "    deret waktu-> snaive=%s  arima=%s  ets=%s  lstm=%s",
+            *[f"{bp[k]:.2f}" if k in bp else "-"
+              for k in ("seasonal_naive", "arima", "ets", "lstm")],
         )
 
 
@@ -1618,9 +1982,36 @@ def train_model_from_csv():
         df_raw, DATE_COL, freq=PREDICT_FREQ, horizon_steps=PREDICT_HORIZON_STEPS
     )
 
+    # Isi awal riwayat baseline deret waktu dengan baris CSV yang masih masuk
+    # jendela HISTORY_DAYS (bila CSV baru diunduh). Bila CSV sudah lama,
+    # riwayat terisi dari data live: seasonal naive mulai keluar setelah 24 jam.
+    try:
+        seed = df_raw
+        if HISTORY_SEED_CSV and os.path.isfile(HISTORY_SEED_CSV):
+            seed = pd.read_csv(HISTORY_SEED_CSV)
+            log.info("Mengisi riwayat dari %s", os.path.basename(HISTORY_SEED_CSV))
+        ts_all = robust_parse_date(seed[DATE_COL])
+        recent = seed.loc[ts_all >= now_local() - pd.Timedelta(days=HISTORY_DAYS)]
+        for (_, r), t in zip(recent.iterrows(), ts_all.loc[recent.index]):
+            vals = {c: r[c] for c in WANTED if c in r and pd.notna(r[c])}
+            history.add(vals, ts=t)
+            buffer.add(vals, ts=t)
+        if len(recent):
+            log.info("Riwayat diisi %d baris (terakhir %s).",
+                     len(recent), ts_all.loc[recent.index].max())
+    except Exception as e:
+        log.warning("Gagal mengisi riwayat dari CSV: %s", str(e)[:120])
+
     log.info(
         "Model trained: n_model=%d MAE_final=%.3f MAE_naive=%.3f SMAPE_final=%.2f%%",
         meta["n_model"], metrics["MAE_final"], metrics["MAE_naive"], metrics["SMAPE_final"],
+    )
+    ts = crf_bundle.get("ts_models") or {}
+    log.info(
+        "Baseline deret waktu: arima=%s ets=%s lstm=%s (seasonal naive selalu aktif)",
+        ts["arima"][0] if "arima" in ts else "-",
+        ts["ets"][0] if "ets" in ts else "-",
+        "ya" if "lstm" in ts else "-",
     )
     log.info(
         "ATE(Temperature high vs low)=%.4f  95%% CI=(%.4f, %.4f)  R2(T|X)_OOF=%.3f",
@@ -1644,8 +2035,24 @@ def main():
     crf_bundle = train_model_from_csv()
 
     tb_client = ThingsBoardRestClient(TB_BASE_URL, TB_USERNAME, TB_PASSWORD)
-    tb_client.login()
-    tb_client.get_device_id(TB_DEVICE_NAME)
+    # Coba login berulang kali bila ThingsBoard belum bisa dihubungi, supaya
+    # model yang sudah dilatih tidak hilang dan tidak perlu dilatih ulang.
+    attempt = 0
+    while True:
+        attempt += 1
+        try:
+            tb_client.login()
+            tb_client.get_device_id(TB_DEVICE_NAME)
+            break
+        except KeyboardInterrupt:
+            log.info("Stopping (KeyboardInterrupt)...")
+            return
+        except Exception as e:
+            wait = min(60, 5 * attempt)
+            log.warning(
+                "Tidak bisa terhubung ke ThingsBoard (%s), percobaan ke-%d. "
+                "Coba lagi dalam %d detik...", str(e)[:100], attempt, wait)
+            time.sleep(wait)
 
     log.info("Publishing forecasts via HTTP to: %s", TB_TELEMETRY_HTTP_URL)
     log.info("Logging every prediction (full precision) to: %s", PRED_LOG_CSV_PATH)
