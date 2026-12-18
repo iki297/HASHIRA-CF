@@ -9,6 +9,8 @@ Accompanies the revised manuscript ATECH-D-26-04463 (R1).
   solution added 4 Dec 2026): raw telemetry with the live forecasts of all 14
   estimators, the training data (454 hours), and the 88 evaluated hours
   (`data/december/`).
+- AGC greenhouse benchmark and JMA station analyses with data-download
+  scripts (`analysis/revision/`).
 - Scripts reproducing Table 6 and the testbed regime results
   (`analysis/december/`) with reference outputs (`results/december/`).
 - Deployed service of the December test: calendar-free features, seasonal

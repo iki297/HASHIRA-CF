@@ -34,6 +34,7 @@ on three datasets:
 | `data/december/` | December 2026 live test (see below). |
 | `data/` | September 2026 commissioning run and the ERA5-based archive of the original submission. |
 | `analysis/december/` | Scripts that reproduce the December live results (Table 6 and the testbed columns of Table 4). |
+| `analysis/revision/` | Scripts for the AGC greenhouse benchmark and the JMA station data (Tables 3, 4, 5, 7, S7, S9), including the data download. |
 | `analysis/` | Scripts of the September commissioning run and the original submission (Supplementary Material S1). |
 | `figures/` | Figure scripts. |
 | `results/` | Reference outputs; `results/december/` holds the December tables. |
@@ -87,6 +88,11 @@ reproduces the 88 evaluated hours, and reports MAE by humidity regime with
 Holm-adjusted Diebold–Mariano tests. `live_table.py` gives Table 6 (MAE, R²,
 moving-block-bootstrap 95% interval of the MAE difference, Holm-adjusted
 Diebold–Mariano p). Reference outputs are in `results/december/`.
+
+## Reproducing the AGC and JMA results
+
+See `analysis/revision/README.md`. The AGC time series and the JMA
+observations are downloaded from their providers by the scripts there.
 
 Scripts for the September commissioning run and the original submission
 (`analysis/*.py`) are described in Supplementary Material S1.
