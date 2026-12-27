@@ -89,6 +89,16 @@ Holm-adjusted Diebold–Mariano tests. `live_table.py` gives Table 6 (MAE, R²,
 moving-block-bootstrap 95% interval of the MAE difference, Holm-adjusted
 Diebold–Mariano p). Reference outputs are in `results/december/`.
 
+    python fig6_live.py
+
+draws Fig. 6: the live forecasts (a) and the forecast against the observed
+one-hour change (b), with the correlation r of each estimator.
+
+a-MAPE (Nuha et al., a = 1), reported in Table 6 and Supplementary Table S11,
+is computed by `analysis/revision/amape_tables.py` (live, JMA and, when its
+results file is present, AGC); reference output in
+`results/revision/amape_tables.csv`.
+
 ## Reproducing the AGC and JMA results
 
 See `analysis/revision/README.md`. The AGC time series and the JMA

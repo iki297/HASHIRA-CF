@@ -20,6 +20,7 @@ model code in `../crfmod.py` and `../crfmod_neg.py`.
 | JMA, causal and ML estimators | `fair_jma.py` | `fair_jma.csv`, `s_jma.txt` |
 | JMA, statistical and recurrent baselines | `run_jma_extra.py` | `jma_extra.csv` |
 | JMA tables | `jma_tests.py` | Table 5, JMA rows of Table 4 |
+| a-MAPE | `amape_tables.py` (after the JMA scripts) | `amape_tables.csv`: Table 6 column and Table S11 |
 
 Shared modules: `sens.py` (HASHIRA-CF with a binary or continuous treatment),
 `base_extra.py` (persistence, seasonal persistence, ARIMA/ETS selected by AIC,

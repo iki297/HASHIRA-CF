@@ -1,5 +1,16 @@
 # Changelog
 
+## Revision 2 (December 2026)
+
+Accompanies the second revision of ATECH-D-26-04463 (minor revision).
+
+### Added
+- `analysis/december/fig6_live.py`: Fig. 6 with the new panel (b), forecast
+  against observed one-hour change on the December testbed.
+- `analysis/revision/amape_tables.py`: a-MAPE (a = 1) for the live test
+  (Table 6) and the JMA station data (Supplementary Table S11), with reference
+  output `results/revision/amape_tables.csv`.
+
 ## Revision 1 (December 2026)
 
 Accompanies the revised manuscript ATECH-D-26-04463 (R1).

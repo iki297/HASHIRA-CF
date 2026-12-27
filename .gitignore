@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+HASHIRA-CF/data/jma/
+HASHIRA-CF/data/agc/
+HASHIRA-CF/analysis/revision/*.csv
+HASHIRA-CF/analysis/revision/*.txt
+HASHIRA-CF/analysis/revision/*.pkl
