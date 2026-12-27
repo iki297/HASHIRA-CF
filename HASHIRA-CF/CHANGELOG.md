@@ -10,6 +10,10 @@ Accompanies the second revision of ATECH-D-26-04463 (minor revision).
 - `analysis/revision/amape_tables.py`: a-MAPE (a = 1) for the live test
   (Table 6) and the JMA station data (Supplementary Table S11), with reference
   output `results/revision/amape_tables.csv`.
+- Top-level `dataset/` folder with the datasets of the article: JMA Kanazawa
+  station data (raw and model-ready) and the IoT testbed telemetry and live
+  forecasts; the AGC folder will be filled when 4TU.ResearchData is back
+  online.
 
 ## Revision 1 (December 2026)
 

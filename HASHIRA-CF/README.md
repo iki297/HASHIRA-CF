@@ -33,6 +33,7 @@ on three datasets:
 | `firmware/` | ESP32 telemetry sketches. `esp32_hydro_telemetry_v2.ino` is the December version (1-min publishing, packet validation); the others are the September versions. |
 | `data/december/` | December 2026 live test (see below). |
 | `data/` | September 2026 commissioning run and the ERA5-based archive of the original submission. |
+| `../dataset/` | The three datasets of the article (AGC, JMA, IoT testbed) with their READMEs. |
 | `analysis/december/` | Scripts that reproduce the December live results (Table 6 and the testbed columns of Table 4). |
 | `analysis/revision/` | Scripts for the AGC greenhouse benchmark and the JMA station data (Tables 3, 4, 5, 7, S7, S9), including the data download. |
 | `analysis/` | Scripts of the September commissioning run and the original submission (Supplementary Material S1). |
@@ -101,8 +102,16 @@ results file is present, AGC); reference output in
 
 ## Reproducing the AGC and JMA results
 
-See `analysis/revision/README.md`. The AGC time series and the JMA
-observations are downloaded from their providers by the scripts there.
+See `analysis/revision/README.md`. The JMA observations used in the
+article are also in `../dataset/jma_kanazawa/`, and the AGC time series will be
+added to `../dataset/agc_greenhouse/`; the scripts in `analysis/revision/` can
+download both from their providers.
+
+## Datasets
+
+The top-level folder `dataset/` (next to this folder) gathers the three
+datasets of the article, each with a README on source, columns, and terms of
+reuse: `agc_greenhouse/` (to be added), `jma_kanazawa/`, and `iot_testbed/`.
 
 Scripts for the September commissioning run and the original submission
 (`analysis/*.py`) are described in Supplementary Material S1.

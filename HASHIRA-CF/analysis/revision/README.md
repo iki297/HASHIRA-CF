@@ -4,8 +4,10 @@ Scripts behind the AGC results (Tables 3, 4, 7, S7 and S9) and the JMA
 results (Tables 4 and 5) of the revised article. They were recovered from the
 analysis session of the revision; paths were changed to this repository's
 layout, and the variant actually used in the article (paper-matched confounders,
-no month or day-of-year for AGC) is kept. The raw AGC and JMA data are not
-redistributed here: the download scripts fetch them from their providers.
+no month or day-of-year for AGC) is kept. The download scripts fetch the AGC and JMA
+data from their providers; the JMA data used in the article are also in
+`../../../dataset/jma_kanazawa/`, and the AGC time series will be added to
+`../../../dataset/agc_greenhouse/`.
 
 Run every script from this folder. `sens.py` and the JMA scripts import the
 model code in `../crfmod.py` and `../crfmod_neg.py`.
