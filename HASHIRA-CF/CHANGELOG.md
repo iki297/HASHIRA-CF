@@ -15,6 +15,15 @@ Accompanies the second revision of ATECH-D-26-04463 (minor revision).
   the JMA Kanazawa station data (raw and model-ready), and the IoT testbed
   telemetry and live forecasts.
 
+### Fixed
+- `analysis/december/live_metrics.py`: the testbed regimes of Table 4 and
+  Supplementary Table S9 are now grouped by the most recent observed change
+  |H(t) − H(t−1)|, as stated in the article and as for the AGC and JMA data;
+  they had been grouped by the change being forecast, |H(t+1) − H(t)|.
+  Reference output `results/december/live_regimes.txt` updated (61 and 26
+  hours; one hour lacks an observed H(t−1)). The 88 evaluated hours and
+  Table 6 are unchanged.
+
 ## Revision 1 (December 2026)
 
 Accompanies the revised manuscript ATECH-D-26-04463 (R1).

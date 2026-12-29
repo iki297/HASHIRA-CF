@@ -85,8 +85,9 @@ reanalysis). Please cite Open-Meteo and ERA5 when reusing it.
     python live_table.py ../../data/december/live_eval_december_88h.csv
 
 `live_metrics.py` pairs each live forecast with the observed hourly mean,
-reproduces the 88 evaluated hours, and reports MAE by humidity regime with
-Holm-adjusted Diebold–Mariano tests. `live_table.py` gives Table 6 (MAE, R²,
+reproduces the 88 evaluated hours, and reports MAE by humidity regime (hours
+grouped by the most recent observed change |H(t) − H(t−1)|, as for AGC and JMA)
+with Holm-adjusted Diebold–Mariano tests. `live_table.py` gives Table 6 (MAE, R²,
 moving-block-bootstrap 95% interval of the MAE difference, Holm-adjusted
 Diebold–Mariano p). Reference outputs are in `results/december/`.
 
