@@ -8,12 +8,12 @@ Accompanies the second revision of ATECH-D-26-04463 (minor revision).
 - `analysis/december/fig6_live.py`: Fig. 6 with the new panel (b), forecast
   against observed one-hour change on the December testbed.
 - `analysis/revision/amape_tables.py`: a-MAPE (a = 1) for the live test
-  (Table 6) and the JMA station data (Supplementary Table S11), with reference
+  (Table 6) and the AGC and JMA data (Supplementary Table S11), with reference
   output `results/revision/amape_tables.csv`.
-- Top-level `dataset/` folder with the datasets of the article: JMA Kanazawa
-  station data (raw and model-ready) and the IoT testbed telemetry and live
-  forecasts; the AGC folder will be filled when 4TU.ResearchData is back
-  online.
+- Top-level `dataset/` folder with the three datasets of the article: the AGC
+  greenhouse climate files (12 compartment series, raw and hourly; CC BY 4.0),
+  the JMA Kanazawa station data (raw and model-ready), and the IoT testbed
+  telemetry and live forecasts.
 
 ## Revision 1 (December 2026)
 

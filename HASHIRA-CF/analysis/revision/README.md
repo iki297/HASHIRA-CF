@@ -5,9 +5,8 @@ results (Tables 4 and 5) of the revised article. They were recovered from the
 analysis session of the revision; paths were changed to this repository's
 layout, and the variant actually used in the article (paper-matched confounders,
 no month or day-of-year for AGC) is kept. The download scripts fetch the AGC and JMA
-data from their providers; the JMA data used in the article are also in
-`../../../dataset/jma_kanazawa/`, and the AGC time series will be added to
-`../../../dataset/agc_greenhouse/`.
+data from their providers; the data used in the article are also in
+`../../../dataset/agc_greenhouse/` and `../../../dataset/jma_kanazawa/`.
 
 Run every script from this folder. `sens.py` and the JMA scripts import the
 model code in `../crfmod.py` and `../crfmod_neg.py`.

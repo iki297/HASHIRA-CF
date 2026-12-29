@@ -1,5 +1,5 @@
 # a-MAPE (Nuha et al., a = 1) for the December live test (Table 6), the JMA station data
-# (Supplementary Table S11) and, if agc_results.pkl is present, the AGC compartments.
+# and the AGC compartments (Supplementary Table S11); AGC needs agc_results.pkl from agc_run.py.
 # a-MAPE = 100/n * sum(|y - yhat| / (|y| + a)). JMA needs fair_jma.py and run_jma_extra.py first.
 import os, pickle, numpy as np, pandas as pd
 def amape(y, f, a=1.0):

@@ -96,22 +96,21 @@ draws Fig. 6: the live forecasts (a) and the forecast against the observed
 one-hour change (b), with the correlation r of each estimator.
 
 a-MAPE (Nuha et al., a = 1), reported in Table 6 and Supplementary Table S11,
-is computed by `analysis/revision/amape_tables.py` (live, JMA and, when its
-results file is present, AGC); reference output in
+is computed by `analysis/revision/amape_tables.py` (live, AGC and JMA);
+reference output in
 `results/revision/amape_tables.csv`.
 
 ## Reproducing the AGC and JMA results
 
-See `analysis/revision/README.md`. The JMA observations used in the
-article are also in `../dataset/jma_kanazawa/`, and the AGC time series will be
-added to `../dataset/agc_greenhouse/`; the scripts in `analysis/revision/` can
-download both from their providers.
+See `analysis/revision/README.md`. The data are also in
+`../dataset/agc_greenhouse/` and `../dataset/jma_kanazawa/`; the scripts in
+`analysis/revision/` can download both from their providers.
 
 ## Datasets
 
 The top-level folder `dataset/` (next to this folder) gathers the three
 datasets of the article, each with a README on source, columns, and terms of
-reuse: `agc_greenhouse/` (to be added), `jma_kanazawa/`, and `iot_testbed/`.
+reuse: `agc_greenhouse/`, `jma_kanazawa/`, and `iot_testbed/`.
 
 Scripts for the September commissioning run and the original submission
 (`analysis/*.py`) are described in Supplementary Material S1.
