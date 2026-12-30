@@ -1,0 +1,15 @@
+__pycache__/
+venv/
+data_1h.csv
+data_10min.csv
+data_20min.csv
+data_*_raw.csv
+res/
+res_h*/
+res_asli/
+hasil_paket*/
+hasil_proaktif/
+out_*.csv
+!**/hasil_referensi/out_*.csv
+log_*.txt
+!**/hasil_referensi/res/
